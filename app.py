@@ -1,28 +1,63 @@
 import os
 import random
 import secrets
+from pathlib import Path
 from flask import Flask, request, redirect, url_for
 
 app = Flask(__name__)
 
-WORDS = [
-    "Pizza", "Hrad", "Ponorka", "Knihovna", "Sopka",
-    "Letiště", "Kempování", "Zrcadlo", "Vlak", "Maják"
+DEFAULT_WORDS = [
+    "skleněné dítě", "mrtvý úhel", "vlaková souprava",
+    "svařák na trzích", "jízda lanovkou", "noční vlak",
+    "půlnoční koupání", "ledová tříšť", "studený čumák",
+    "slepá ulička", "tichá domácnost", "zlatý důl",
 ]
 
-PLAYERS = ["Hráč 1", "Hráč 2", "Hráč 3", "Hráč 4"]
+ROLE_POOL = ["VĚRNÝ", "VĚRNÝ", "VĚRNÝ", "VĚRNÝ", "ZRÁDCE"]
+
+
+def load_words():
+    words_file = Path(__file__).resolve().parent / "slova.txt"
+    if words_file.exists():
+        lines = [
+            line.strip()
+            for line in words_file.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        if lines:
+            return lines
+    return DEFAULT_WORDS.copy()
+
+
+WORDS = load_words()
+PLAYERS = ["Oliver", "Ema", "Alžběta", "Gregor"]
 
 state = {
     "round": 0,
     "word": None,
-    "imposter_index": None,
+    "roles": {},
     "used_words": set(),
     "tokens": {},
-    "player_urls": {}
+    "player_urls": {},
 }
 
 
+def draw_roles_for_players(player_count):
+    if player_count <= len(ROLE_POOL):
+        return random.sample(ROLE_POOL, k=player_count)
+    # Pojistka, kdybyste někdy přidal víc než 5 hráčů
+    pool = list(ROLE_POOL)
+    while len(pool) < player_count:
+        pool.append("VĚRNÝ")
+    random.shuffle(pool)
+    return pool[:player_count]
+
+
 def start_new_round():
+    global WORDS
+    if not WORDS:
+        WORDS = load_words()
+
     available = [w for w in WORDS if w not in state["used_words"]]
     if not available:
         state["used_words"].clear()
@@ -38,9 +73,12 @@ def start_new_round():
         tokens[token] = i
         player_urls[i] = token
 
+    drawn_roles = draw_roles_for_players(len(PLAYERS))
+    roles = {i: drawn_roles[i] for i in range(len(PLAYERS))}
+
     state["round"] += 1
     state["word"] = chosen_word
-    state["imposter_index"] = random.randrange(len(PLAYERS))
+    state["roles"] = roles
     state["tokens"] = tokens
     state["player_urls"] = player_urls
 
@@ -85,7 +123,7 @@ def host():
         </form>
         <h3>Odkazy pro toto kolo:</h3>
         <ul>{"".join(items_html)}</ul>
-        <p><small>Zbývá nepoužitých slov v cyklu: {remaining}</small></p>
+        <p><small>Zbývá nepoužitých slov v cyklu: {remaining} (celkem {len(WORDS)})</small></p>
     </body>
     </html>
     """
@@ -101,8 +139,8 @@ def player(token):
             404,
         )
 
-    is_imposter = (player_id == state["imposter_index"])
-    role_text = "IMPOSTER" if is_imposter else state["word"]
+    role = state["roles"].get(player_id, "VĚRNÝ")
+    role_text = "ZRÁDCE" if role == "ZRÁDCE" else state["word"]
 
     return f"""
     <html>
