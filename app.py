@@ -40,15 +40,11 @@ state = {
 
 
 def draw_roles_for_players(player_count):
-    if player_count <= len(ROLE_POOL):
-        return random.sample(ROLE_POOL, k=player_count)
-    # Pojistka, kdybyste někdy přidal víc než 5 hráčů
-    pool = list(ROLE_POOL)
-    while len(pool) < player_count:
-        pool.append("VĚRNÝ")
-    random.shuffle(pool)
-    return pool[:player_count]
-
+    if player_count <= 0:
+        return []
+    roles = ["ZRÁDCE"] + ["VĚRNÝ"] * (player_count - 1)
+    random.shuffle(roles)
+    return roles
 
 def start_new_round():
     global WORDS
